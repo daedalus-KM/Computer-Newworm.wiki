@@ -1,0 +1,306 @@
+**Requirements**
+
++ < 요구조건 #1: 자바 API를 이용해서 클라이언트, 서버 프로그램 만들기>
++ < 요구조건 #2: 클라이언트로부터 수식을 받아서 서버에서 해결 후 결과 클라이언트에게 전송>
++ < 요구조건 #3: 아스키코드 기반 메세지 포맷 정의하기>
++ < 요구조건 #4: 네개의 연산자 : 더하기, 빼기, 곱하기, 나누기>
++ < 요구조건 #5: 서버로부터의 답변은 answer혹은 error message>
++ < 요구조건 #6: 서버는 다수의 클라이언트를 감당>
++ < 요구조건 #7: 서버 정보는 configuration file에 저장>
+
+**Architecture Diagram**
+
+![image](https://github.com/daedalus-KM/Computer-Newworm/assets/85052989/e231a6ca-7fd3-4ae6-91e1-d5a3593c8704)
+
+**Protocol**
+
+Request
++ [수식 정수 정수]의 형태로 구성되며 각각은 공백으로 구분.
++ 수식은 ADD, MIN, MUL, DIV로 구성되며 각각은 더하기 빼기 곱하기 나누기의 사칙연산을 의미
++ client에서 연결 종료할 경우 [FIN]이라는 request를 서버에게 보냄
+
+Response
++ [상태코드 상태 정답(optional)]의 형태로 구성되며 각각은 공백으로 구분
++ 상태코드
+
+  + 0 : client로부터 정상적인 수식이 전달된 경우
+  + 1 : client로부터 0으로 나누려고 하는 수식이 전달된 경우
+  + 2 : client로부터 너무 적은 argument가 전달된 경우 ex: ADD 3
+  + 3 : client로부터 너무 많은 argument가 전달된 경우 ex: ADD 3 5 6
+  + 4 : client로부터 server측에서 요청을 처리하는 과정에서 문제가 생긴 경우
+
++ 각 상태코드에 대한 상태
+  + 0 : OK
+  + 1 : Divide by zero
+  + 2 : Too Less Argument
+  + 3 : Too Many Argument
+  + 4 : Server Error로 구성
+
+**Sourse Code**
++ Server
+
+```
+/*
+ * File:CalcServer.java
+ * Descriptio of this file: this file get encoded math expression from client, and calclate that expresison
+ * and transport answer to user. this process is processed using thread, so server can cover multiple user.
+ */
+package Thread;
+import java.io.*;
+import java.net.*;
+import java.util.*;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class CalcServer {
+    /*
+     * description: calc is interpret encoded math expression, and calculate that expression. 
+       and encode answer with defined protocol
+       status code stat has 0 ~ 4 value.
+     * parameter exp is encoded math expression
+     */
+    public static String calc(String exp){
+        StringTokenizer st = new StringTokenizer(exp, " ");
+        if(st.countTokens() < 3){
+            return "2 Too Less Argument";
+        }
+        if(st.countTokens() > 3){
+            return "3 Too Many Argument";
+        }
+        String res = "";
+        String opcode = st.nextToken();
+        int op1 = Integer.parseInt(st.nextToken());
+        int op2 = Integer.parseInt(st.nextToken());
+        switch(opcode){
+            case "ADD":
+                res = "0 OK " + Integer.toString(op1 + op2);
+                break;
+            case "MIN":
+                res = "0 OK " + Integer.toString(op1 - op2);
+                break;
+            case "MUL":
+                res = "0 OK " + Integer.toString(op1 * op2);
+                break;
+            case "DIV":
+                if(op2 == 0){
+                    res = "1 divide by zero";
+                }
+                else{
+                    res = "0 OK " + Integer.toString(op1 / op2);
+                }
+                break;
+            default:
+                res = "4 Server error";
+        }
+        return res;
+    }
+
+    public static void main(String[] args) throws IOException{
+        ServerSocket listener = new ServerSocket(9999);
+        System.out.println("waiting to be connected.......");
+        ExecutorService pool = Executors.newFixedThreadPool(20);
+        while(true){
+            Socket socket = listener.accept();
+            pool.execute(new MyThread(socket));
+        }
+    }
+
+    /*
+     * Each Thread get encoded math expression from client, and proccessing that using calc method
+     */
+    private static class MyThread implements Runnable {
+        private Socket socket;
+
+        MyThread(Socket socket) {
+            this.socket = socket;
+        }
+        //Thread for covering multiple user
+        @Override
+        public void run(){
+            System.out.println("Connected: " + socket);
+            try{
+                BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+                BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
+                while(true){
+                    String InputMessage = in.readLine();
+                    System.out.println(InputMessage);
+                    if(InputMessage.equalsIgnoreCase("fin")){
+                        System.out.println("Connection closed from user");
+                        break;
+                    }
+                    String res = calc(InputMessage);
+                    System.out.println(res);
+                    out.write(res + "\n");
+                    out.flush();
+                }
+            } catch(IOException e){
+                System.out.println(e.getMessage());
+            } finally{
+                try{
+                    if(socket != null){
+                        socket.close();
+                        System.out.println("Closed: " + socket);
+                    }
+                } catch(IOException e){
+                    System.out.println("Error appear while communicate with client");
+                }
+            }  
+        }
+    }
+}
+
+```
++ Client
+```
+/*
+ * File:CalcClient.java
+ * Description of this file: this file connect server with "server_info.txt", and get math expression from user, 
+ * and change expression into valid protocol. and get answer from server, finally print answer.
+ */
+package Thread;
+
+import java.io.*;
+import java.net.*;
+import java.util.*;
+
+public class CalcClient {
+    /*
+     * Description: ToProtocol is change math expression into protocol that I defined.
+     * parameter exp is math expression
+     */
+    public static String ToProtocol(String exp){
+        StringTokenizer st = new StringTokenizer(exp, " ");
+        String res = "";
+        String temp = st.nextToken();
+        String opcode = st.nextToken();
+        switch(opcode){
+            case "+":
+                res = "ADD " + temp;
+                while(st.countTokens() > 0){
+                    res += " ";
+                    temp = st.nextToken();
+                    res += temp;
+                }
+                break;
+            case "-":
+                res = "MIN " + temp;;
+                while(st.countTokens() > 0){
+                    res += " ";
+                    temp = st.nextToken();
+                    res += temp;
+                }
+                break;
+            case "*":
+                res = "MUL " + temp;;
+                while(st.countTokens() > 0){
+                    res += " ";
+                    temp = st.nextToken();
+                    res += temp;
+                }
+                break;
+            case "/":
+                res = "DIV " + temp;;
+                while(st.countTokens() > 0){
+                    res += " ";
+                    temp = st.nextToken();
+                    res += temp;
+                }
+                break;
+            default:
+                res = "error! invalid operator";
+        }
+        return res;
+    }
+
+    /*
+     * Description: ProcesResponse is for process response from server. that may be answer of math expression or error message.
+     */
+    public static void ProcessResponse(String response){
+        StringTokenizer st = new StringTokenizer(response, " ");
+        int statCode = Integer.parseInt(st.nextToken());
+        if(statCode == 0){ //success
+            String status = st.nextToken();
+            String answer = st.nextToken();
+            System.out.println("Answer: " + answer);
+            return;
+        }
+        else{
+            switch(statCode){
+            case 1:
+                System.out.println("can't divide by 0");
+                break;
+            case 2:
+                System.out.println("Too less argument!");
+                break;
+            case 3:
+                System.out.println("Too many argument!");
+                break;
+            case 4:
+                System.out.println("Server Error!");
+                break;
+            default:
+                System.out.println("Unexpected Error!");
+            }
+            return;
+        }
+    }
+
+    /*
+     * Descriptin: main method read server IP address and port # from "server_info.txt", and connect with server and communicate using
+     * ToProtocol method and ProcessResponse method.
+     */
+    public static void main(String[] args){
+        BufferedReader in = null;
+        BufferedWriter out = null;
+        Socket socket = null;
+        Scanner scanner = new Scanner(System.in);
+        String Ip;
+        int Port;
+        try{
+            String path = System.getProperty("user.dir");
+            BufferedReader reader = new BufferedReader(new FileReader(path + "\\server_info.txt"));
+            String line;
+            line = reader.readLine();
+            String[] configs = line.split(" "); // 
+            Ip = configs[0];
+            Port = Integer.parseInt(configs[1]);
+            reader.close();
+            socket = new Socket(Ip, Port);
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
+            while(true){
+                System.out.print("enter expression with space. (ex: 24 + 42)>>");
+                String outputMessage = scanner.nextLine();
+                if(outputMessage.equalsIgnoreCase("bye")){
+                    out.write("FIN");
+                    out.flush();
+                    break;
+                }
+                outputMessage = ToProtocol(outputMessage);
+                out.write(outputMessage + "\n");
+                out.flush();
+                String inputMessage = in.readLine();
+                ProcessResponse(inputMessage);
+            }
+        } catch(NumberFormatException e1){
+            Port = -1;
+        }
+        catch(IOException e){
+            System.out.println(e.getMessage());
+        } finally{
+            try{
+                scanner.close();
+                if(socket != null){
+                    socket.close();
+                }
+            } catch(IOException e){
+                    System.out.println("error apear while communicate server.");
+            }
+        }
+    }
+    
+    
+}
+
+```
