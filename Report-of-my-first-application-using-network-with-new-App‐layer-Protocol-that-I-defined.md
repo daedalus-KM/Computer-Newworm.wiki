@@ -304,3 +304,26 @@ public class CalcClient {
 }
 
 ```
+**Output**
++ 상황 1 : 일반적인 상황에서의 동작. Server는 Client로부터 받은 요청과 본인의 응답을 모두 출력
+  + Client Side
+
+![image](https://github.com/daedalus-KM/Computer-Newworm/assets/85052989/fb4d4469-c390-4cb0-814a-0dc9578442a1)
+  + Server Side
+
+![image](https://github.com/daedalus-KM/Computer-Newworm/assets/85052989/cffe4dcc-e1e7-4d05-b7bd-d1fbbee5055b)
+
++ 상황 2 : 예외 발생 상황. 0으로 나누려는 상황, 인자가 너무 많은 상황, 인자가 너무 적은 상황
+  + Client Side
+
+![image](https://github.com/daedalus-KM/Computer-Newworm/assets/85052989/019a81b6-2f89-43ad-9a2a-ebcd7c17334e)
+  + Server Side
+
+![image](https://github.com/daedalus-KM/Computer-Newworm/assets/85052989/77870bdc-de9c-4a84-bbc1-e27d402d11c2)
+
++ 상황 3: 다수의 유저가 접속한 상황. Thread를 이용해 여러 유저를 커버
+  + Server Side
+
+![image](https://github.com/daedalus-KM/Computer-Newworm/assets/85052989/fbe3c944-1fe5-4fa9-8399-40fb5881fe05)
+
+
