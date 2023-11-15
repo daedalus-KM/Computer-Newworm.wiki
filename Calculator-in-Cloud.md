@@ -120,18 +120,18 @@ public class CalcServer {
         public void run(){
             System.out.println("Connected: " + socket);
             try{
-                BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+                BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream())); // to communicate with client
                 BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
                 while(true){
-                    String InputMessage = in.readLine();
+                    String InputMessage = in.readLine(); //request from client
                     System.out.println(InputMessage);
                     if(InputMessage.equalsIgnoreCase("fin")){
                         System.out.println("Connection closed from user");
                         break;
                     }
-                    String res = calc(InputMessage);
+                    String res = calc(InputMessage); //calculate answer or determine that this request is invalid (error)
                     System.out.println(res);
-                    out.write(res + "\n");
+                    out.write(res + "\n"); // write to client
                     out.flush();
                 }
             } catch(IOException e){
@@ -149,6 +149,7 @@ public class CalcServer {
         }
     }
 }
+
 
 ```
 + Client
@@ -215,6 +216,7 @@ public class CalcClient {
 
     /*
      * Description: ProcesResponse is for process response from server. that may be answer of math expression or error message.
+     * parameter response is server response.
      */
     public static void ProcessResponse(String response){
         StringTokenizer st = new StringTokenizer(response, " ");
@@ -226,7 +228,7 @@ public class CalcClient {
             return;
         }
         else{
-            switch(statCode){
+            switch(statCode){ //interpret server response
             case 1:
                 System.out.println("can't divide by 0");
                 break;
@@ -254,34 +256,34 @@ public class CalcClient {
         BufferedReader in = null;
         BufferedWriter out = null;
         Socket socket = null;
-        Scanner scanner = new Scanner(System.in);
+        Scanner scanner = new Scanner(System.in); // to get use input
         String Ip;
         int Port;
         try{
             String path = System.getProperty("user.dir");
-            BufferedReader reader = new BufferedReader(new FileReader(path + "\\server_info.txt"));
-            String line;
-            line = reader.readLine();
-            String[] configs = line.split(" "); // 
-            Ip = configs[0];
-            Port = Integer.parseInt(configs[1]);
-            reader.close();
+            path = path + "\\server_info.txt"; //server information file path
+            Server_info config = new Server_info();
+            Configuration.readInfoFromFile(path, config);
+
+            Ip = config.getIp();
+            Port = config.getPort();
+
             socket = new Socket(Ip, Port);
-            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream())); //to communicate with server
             out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
             while(true){
                 System.out.print("enter expression with space. (ex: 24 + 42)>>");
                 String outputMessage = scanner.nextLine();
                 if(outputMessage.equalsIgnoreCase("bye")){
-                    out.write("FIN");
+                    out.write("FIN"); 
                     out.flush();
                     break;
                 }
-                outputMessage = ToProtocol(outputMessage);
-                out.write(outputMessage + "\n");
+                outputMessage = ToProtocol(outputMessage); //transform math expression to protocol 
+                out.write(outputMessage + "\n"); // write to server
                 out.flush();
-                String inputMessage = in.readLine();
-                ProcessResponse(inputMessage);
+                String inputMessage = in.readLine(); // response from server
+                ProcessResponse(inputMessage); // interpret server response
             }
         } catch(NumberFormatException e1){
             Port = -1;
@@ -301,6 +303,52 @@ public class CalcClient {
     }
     
     
+}
+/*
+ * Description : this class to get server IP and port# with file path. 
+   will set server inforamtion. if file doesn't exist, will set default value
+ * parameter: filepath is file path that has server information (IP address, Port number), info is object for saving server information
+ 
+ */
+class Configuration {
+    public static void readInfoFromFile(String filePath, Server_info info) {
+        
+        try (BufferedReader reader = new BufferedReader(new FileReader(filePath))) {
+            String line = reader.readLine();
+            String[] parts = line.split(" ");
+
+            info.setIp(parts[0]);
+            info.setPort(Integer.parseInt(parts[1]));
+        } catch (IOException e) {
+            e.printStackTrace();
+            info.setIp("localhost"); // default value
+            info.setPort(9999);
+        }
+    }
+}
+
+/*
+ * Description: Server_info is for saving sever information in main method
+ */
+class Server_info {
+    private String Ip;
+    private int Port;
+
+    public String getIp() {
+        return Ip;
+    }
+
+    public void setIp(String Ip) {
+        this.Ip = Ip;
+    }
+
+    public int getPort() {
+        return Port;
+    }
+
+    public void setPort(int Port) {
+        this.Port = Port;
+    }
 }
 
 ```
